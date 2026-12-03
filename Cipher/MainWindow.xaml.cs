@@ -19,7 +19,6 @@ namespace Cipher
 {
     public partial class MainWindow : Window, INotifyPropertyChanged
     {
-
         private ObservableCollection<ModItem> _mods = new ObservableCollection<ModItem>();
         private ModItem _selectedMod;
         private string _statusMessage = "✅ Ready to Download";
@@ -32,9 +31,6 @@ namespace Cipher
         private bool _updateCheckDone = false;
 
         public static string Ver => "1.0.32";
-        // ALWAYS alter when submitting changes to GitHub. This is the version that will be displayed in the app and used for update checks.
-        // If this version is not updated, the app will assume the build is identical and not check for updates or prompt correctly if one exists.
-        // Format: Major.Minor.Patch (e.g., 1.0.30 or 1.2.10)
         public static string BuildVer => $"📦 Build Version: {Ver}";
         public event PropertyChangedEventHandler PropertyChanged;
 
@@ -78,7 +74,6 @@ namespace Cipher
 
             LoadMods();
 
-            // Only add sample data if no mods exist AND it's the first load
             if (Mods.Count == 0 && _isInitialLoad)
             {
                 AddSampleData();
@@ -86,10 +81,7 @@ namespace Cipher
                 _isInitialLoad = false;
             }
 
-            // Auto-update mods on startup ONLY if DLL already exists
             Task.Run(async () => await AutoUpdateMods());
-
-            // Check for app updates on startup (only once)
             Task.Run(async () => await CheckForAppUpdatesOnStartup());
 
             UpdateModCount();
@@ -98,26 +90,18 @@ namespace Cipher
 
         private async Task CheckForAppUpdatesOnStartup()
         {
-            // Wait a moment for the app to fully load
             await Task.Delay(1000);
-
-            // Prevent multiple checks
-            if (_updateCheckDone)
-                return;
+            if (_updateCheckDone) return;
 
             try
             {
                 var updateInfo = await UpdateManagerCore.CheckForUpdatesAsync();
-                if (updateInfo == null)
-                    return;
+                if (updateInfo == null) return;
 
                 bool hasUpdate = UpdateManagerCore.IsUpdateAvailable(updateInfo);
-
                 if (hasUpdate)
                 {
                     _updateCheckDone = true;
-
-                    // Show the update dialog on the UI thread
                     await Dispatcher.InvokeAsync(() =>
                     {
                         var updateDialog = new UpdateManager();
@@ -146,21 +130,20 @@ namespace Cipher
             int updatedCount = 0;
             foreach (var mod in Mods)
             {
-                // Skip if no download URL
+                // Local files are never auto-updated
+                if (mod.IsLocalFile)
+                    continue;
+
                 if (string.IsNullOrEmpty(mod.DownloadUrl))
                     continue;
 
-                // CRITICAL: ONLY auto-update if the DLL already exists
                 bool dllExists = !string.IsNullOrEmpty(mod.DllPath) && File.Exists(mod.DllPath);
-
                 if (!dllExists)
                 {
-                    // Skip auto-update - user needs to download manually first
                     System.Diagnostics.Debug.WriteLine($"ℹ️ Skipping auto-update for {mod.Name} - DLL not downloaded yet");
                     continue;
                 }
 
-                // If DLL exists, check for updates
                 if (mod.Status != ModStatus.Missing)
                 {
                     mod.Status = ModStatus.Updating;
@@ -168,7 +151,6 @@ namespace Cipher
 
                     try
                     {
-                        // Ensure folder exists
                         if (string.IsNullOrEmpty(mod.DllPath))
                         {
                             string gameFolderName = Path.GetFileNameWithoutExtension(mod.GameTask);
@@ -192,9 +174,7 @@ namespace Cipher
                         if (success)
                         {
                             if (Fetch.IsFileBlockedByAntivirus(mod.DllPath))
-                            {
                                 mod.Status = ModStatus.Error;
-                            }
                             else
                             {
                                 mod.Status = ModStatus.Updated;
@@ -281,10 +261,7 @@ namespace Cipher
 
                 if (anyChanged)
                 {
-                    Dispatcher.Invoke(() =>
-                    {
-                        ModListBox.Items.Refresh();
-                    });
+                    Dispatcher.Invoke(() => ModListBox.Items.Refresh());
                 }
             }
             catch (Exception ex)
@@ -343,64 +320,100 @@ namespace Cipher
         private async void AddModButton_Click(object sender, RoutedEventArgs e)
         {
             var dialog = new AddModDialog();
-            if (dialog.ShowDialog() == true)
+            if (dialog.ShowDialog() != true)
+                return;
+
+            string gameFolderName = Path.GetFileNameWithoutExtension(dialog.GameTask);
+            if (string.IsNullOrWhiteSpace(gameFolderName))
+                gameFolderName = "UnknownGame";
+
+            string gameFolderPath = Path.Combine(appDataPath, gameFolderName);
+
+            int newId = 1;
+            foreach (var mod in Mods)
+                if (mod.Id >= newId) newId = mod.Id + 1;
+
+            if (!Directory.Exists(gameFolderPath))
+                Directory.CreateDirectory(gameFolderPath);
+
+            if (dialog.IsLocal)
             {
-                string gameFolderName = Path.GetFileNameWithoutExtension(dialog.GameTask);
-                if (string.IsNullOrWhiteSpace(gameFolderName))
-                    gameFolderName = "UnknownGame";
-
-                string gameFolderPath = Path.Combine(appDataPath, gameFolderName);
-
-                string fileName = Fetch.GetFileNameFromUrl(dialog.DownloadUrl);
-                if (string.IsNullOrWhiteSpace(fileName) || !fileName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-                {
+                string fileName = Path.GetFileName(dialog.LocalFilePath);
+                if (string.IsNullOrWhiteSpace(fileName))
                     fileName = dialog.ModName.Replace(" ", "") + ".dll";
-                }
-
                 if (!fileName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                     fileName += ".dll";
 
                 string outputPath = Path.Combine(gameFolderPath, fileName);
 
-                int newId = 1;
-                foreach (var mod in Mods)
-                    if (mod.Id >= newId) newId = mod.Id + 1;
+                try
+                {
+                    File.Copy(dialog.LocalFilePath, outputPath, overwrite: true);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        "Failed to copy local file:\n" + ex.Message,
+                        "Copy Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
 
-                if (!Directory.Exists(gameFolderPath))
-                    Directory.CreateDirectory(gameFolderPath);
-
-                var newMod = new ModItem
+                var localMod = new ModItem
                 {
                     Id = newId,
                     Name = dialog.ModName,
                     GameTask = dialog.GameTask,
-                    DownloadUrl = dialog.DownloadUrl,
+                    DownloadUrl = "",
                     DllPath = outputPath,
-                    Status = ModStatus.Ready
+                    OriginalLocalPath = dialog.LocalFilePath,
+                    IsLocalFile = true,
+                    Status = ModStatus.Updated
                 };
 
-                Mods.Add(newMod);
+                Mods.Add(localMod);
                 RefreshModList();
                 SaveMods();
-                StatusMessage = $"✅ Added: {newMod.Name}";
+                StatusMessage = $"📁 Added local mod: {localMod.Name}";
+                return;
             }
+
+            // Remote mod
+            string remoteFileName = Fetch.GetFileNameFromUrl(dialog.DownloadUrl);
+            if (string.IsNullOrWhiteSpace(remoteFileName) ||
+                !remoteFileName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            {
+                remoteFileName = dialog.ModName.Replace(" ", "") + ".dll";
+            }
+            if (!remoteFileName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                remoteFileName += ".dll";
+
+            string remoteOutputPath = Path.Combine(gameFolderPath, remoteFileName);
+
+            var newMod = new ModItem
+            {
+                Id = newId,
+                Name = dialog.ModName,
+                GameTask = dialog.GameTask,
+                DownloadUrl = dialog.DownloadUrl,
+                DllPath = remoteOutputPath,
+                IsLocalFile = false,
+                Status = ModStatus.Ready
+            };
+
+            Mods.Add(newMod);
+            RefreshModList();
+            SaveMods();
+            StatusMessage = $"✅ Added: {newMod.Name}";
         }
 
         private void StartGameButton_Click(object sender, RoutedEventArgs e)
         {
             ModItem mod = null;
 
-            // Check if the button was clicked from the toolbar or from the per-mod button
             if (sender is Button button && button.Tag is ModItem taggedMod)
-            {
-                // Per-mod button was clicked
                 mod = taggedMod;
-            }
             else
-            {
-                // Toolbar button was clicked - use selected mod
                 mod = SelectedMod;
-            }
 
             if (mod == null)
             {
@@ -411,14 +424,12 @@ namespace Cipher
             string gameName = mod.Name;
             string gameTask = mod.GameTask;
 
-            // Check if game is already running
             if (WinAPI.IsProcessRunning(gameTask))
             {
                 StatusMessage = $"✅ {gameTask} is already running!";
                 return;
             }
 
-            // Check if we have a saved launch path for this game
             string savedPath = GetSavedGameLaunchPath(gameTask);
             if (!string.IsNullOrEmpty(savedPath))
             {
@@ -434,16 +445,13 @@ namespace Cipher
                 }
             }
 
-            // Show the launcher dialog
             var dialog = new GameLauncherDialog(gameName, gameTask);
             dialog.Owner = this;
 
             if (dialog.ShowDialog() == true)
             {
-                // FIX: Pull down the path (it was already auto-detected and converted inside the dialog)
                 string launchPath = dialog.EnteredPath;
 
-                // Save if user requested
                 if (dialog.SaveLocation)
                 {
                     SaveGameLaunchPath(gameTask, launchPath);
@@ -454,22 +462,12 @@ namespace Cipher
                     StatusMessage = $"🎮 Launching {gameName}...";
                 }
 
-                // Launch the game
                 if (GameLauncherDialog.LaunchGame(launchPath))
-                {
                     StatusMessage = $"✅ {gameName} launched!";
-                }
                 else
-                {
                     StatusMessage = $"❌ Failed to launch {gameName}. Please check the path.";
-                }
             }
         }
-
-
-        // ============================================
-        // SAVE/LOAD GAME LAUNCH PATHS
-        // ============================================
 
         private string GetSavedGameLaunchPath(string gameTask)
         {
@@ -520,6 +518,12 @@ namespace Cipher
             var button = sender as Button;
             var mod = button?.Tag as ModItem;
             if (mod == null) return;
+
+            if (mod.IsLocalFile)
+            {
+                StatusMessage = $"📁 {mod.Name} is a local file — no download needed.";
+                return;
+            }
 
             if (string.IsNullOrEmpty(mod.DownloadUrl))
             {
@@ -613,25 +617,37 @@ namespace Cipher
                 );
 
                 if (result == MessageBoxResult.Yes)
-                {
                     RestartAsAdmin();
+                return;
+            }
+
+            if (SelectedMod.IsLocalFile)
+            {
+                if (string.IsNullOrEmpty(SelectedMod.DllPath) || !File.Exists(SelectedMod.DllPath))
+                {
+                    SelectedMod.Status = ModStatus.Missing;
+                    SaveMods();
+                    RefreshModList();
+                    StatusMessage = $"❌ Local file missing: {SelectedMod.DllPath}";
+                    return;
                 }
-                return;
             }
-
-            if (SelectedMod.Status != ModStatus.Updated)
+            else
             {
-                StatusMessage = $"⚠️ {SelectedMod.Name} is not downloaded. Click 'Download' first!";
-                return;
-            }
+                if (SelectedMod.Status != ModStatus.Updated)
+                {
+                    StatusMessage = $"⚠️ {SelectedMod.Name} is not downloaded. Click 'Download' first!";
+                    return;
+                }
 
-            if (string.IsNullOrEmpty(SelectedMod.DllPath) || !File.Exists(SelectedMod.DllPath))
-            {
-                SelectedMod.Status = ModStatus.Missing;
-                SaveMods();
-                RefreshModList();
-                StatusMessage = $"❌ DLL file missing: {SelectedMod.DllPath}";
-                return;
+                if (string.IsNullOrEmpty(SelectedMod.DllPath) || !File.Exists(SelectedMod.DllPath))
+                {
+                    SelectedMod.Status = ModStatus.Missing;
+                    SaveMods();
+                    RefreshModList();
+                    StatusMessage = $"❌ DLL file missing: {SelectedMod.DllPath}";
+                    return;
+                }
             }
 
             _injectionCancellationToken?.Cancel();
@@ -732,10 +748,10 @@ namespace Cipher
                 SaveMods();
                 Application.Current.Shutdown();
             }
-            catch (Exception ex)
+            catch
             {
                 MessageBox.Show(
-                    $"Failed to restart as Administrator.\n\nPlease manually run Cipher as Administrator.",
+                    "Failed to restart as Administrator.\n\nPlease manually run Cipher as Administrator.",
                     "Restart Failed",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning
@@ -755,7 +771,10 @@ namespace Cipher
             {
                 string removedName = SelectedMod.Name;
 
-                if (!string.IsNullOrEmpty(SelectedMod.DllPath) && File.Exists(SelectedMod.DllPath))
+                // Only delete files inside our app data folder — never touch the user's originals.
+                if (!string.IsNullOrEmpty(SelectedMod.DllPath) &&
+                    File.Exists(SelectedMod.DllPath) &&
+                    SelectedMod.DllPath.StartsWith(appDataPath, StringComparison.OrdinalIgnoreCase))
                 {
                     try { File.Delete(SelectedMod.DllPath); } catch { }
                 }
@@ -857,7 +876,13 @@ namespace Cipher
                     {
                         Mods.Clear();
                         foreach (var mod in loaded)
+                        {
+                            // Reconcile local file status on load
+                            if (mod.IsLocalFile)
+                                mod.Status = mod.FileExists ? ModStatus.Updated : ModStatus.Missing;
+
                             Mods.Add(mod);
+                        }
 
                         RefreshModList();
                     }

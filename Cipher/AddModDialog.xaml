@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="➕ Add New Mod" 
-        Height="320" 
+        Height="380" 
         Width="480"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
@@ -78,12 +78,15 @@
             <!-- ===== FORM CONTENT ===== -->
             <Grid Grid.Row="1" Margin="20,20,20,16">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>  <!-- Mod Name label -->
+                    <RowDefinition Height="Auto"/>  <!-- Mod Name box -->
+                    <RowDefinition Height="Auto"/>  <!-- Game Task label -->
+                    <RowDefinition Height="Auto"/>  <!-- Game Task box -->
+                    <RowDefinition Height="Auto"/>  <!-- Source Type label -->
+                    <RowDefinition Height="Auto"/>  <!-- Source Type radios -->
+                    <RowDefinition Height="Auto"/>  <!-- Remote panel -->
+                    <RowDefinition Height="Auto"/>  <!-- Local panel -->
+                    <RowDefinition Height="Auto"/>  <!-- Buttons -->
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
@@ -111,20 +114,104 @@
                          FontFamily="Segoe UI"
                          KeyDown="HandleKeyDown"/>
 
-                <!-- Download URL -->
-                <TextBlock Grid.Row="4" Text="Download URL:" Foreground="#969BB4" Margin="0,0,0,4" FontFamily="Segoe UI" FontSize="12"/>
-                <TextBox Grid.Row="5" x:Name="UrlTextBox" 
-                         Background="#1A1A2A" 
-                         Foreground="#DCE0F0"
-                         BorderBrush="#32324A"
-                         BorderThickness="1"
-                         Padding="8"
-                         Margin="0,0,0,16"
-                         FontFamily="Segoe UI"
-                         KeyDown="HandleKeyDown"/>
+                <!-- Source Type -->
+                <TextBlock Grid.Row="4" Text="Mod Source:" Foreground="#969BB4" Margin="0,0,0,6" FontFamily="Segoe UI" FontSize="12"/>
+                <StackPanel Grid.Row="5" Orientation="Horizontal" Margin="0,0,0,12">
+                    <RadioButton x:Name="RemoteRadioButton"
+                                 Content="🌐 Download from URL"
+                                 IsChecked="True"
+                                 Foreground="#DCE0F0"
+                                 FontFamily="Segoe UI"
+                                 FontSize="12"
+                                 GroupName="SourceType"
+                                 Margin="0,0,24,0"
+                                 Checked="SourceType_Changed"/>
+                    <RadioButton x:Name="LocalRadioButton"
+                                 Content="📁 Use Local File"
+                                 Foreground="#DCE0F0"
+                                 FontFamily="Segoe UI"
+                                 FontSize="12"
+                                 GroupName="SourceType"
+                                 Checked="SourceType_Changed"/>
+                </StackPanel>
+
+                <!-- Remote panel (URL) -->
+                <StackPanel Grid.Row="6" x:Name="RemotePanel">
+                    <TextBlock Text="Download URL:" Foreground="#969BB4" Margin="0,0,0,4" FontFamily="Segoe UI" FontSize="12"/>
+                    <TextBox x:Name="UrlTextBox" 
+                             Background="#1A1A2A" 
+                             Foreground="#DCE0F0"
+                             BorderBrush="#32324A"
+                             BorderThickness="1"
+                             Padding="8"
+                             Margin="0,0,0,16"
+                             FontFamily="Segoe UI"
+                             KeyDown="HandleKeyDown"/>
+                </StackPanel>
+
+                <!-- Local panel (Browse) -->
+                <StackPanel Grid.Row="7" x:Name="LocalPanel" Visibility="Collapsed">
+                    <TextBlock Text="Local DLL File:" Foreground="#969BB4" Margin="0,0,0,4" FontFamily="Segoe UI" FontSize="12"/>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="LocalPathTextBox" 
+                                 Grid.Column="0"
+                                 Background="#1A1A2A" 
+                                 Foreground="#DCE0F0"
+                                 BorderBrush="#32324A"
+                                 BorderThickness="1"
+                                 Padding="8"
+                                 FontFamily="Segoe UI"
+                                 IsReadOnly="True"/>
+                        <Button Grid.Column="1"
+                                Content="📂 Browse"
+                                Width="90"
+                                Margin="8,0,0,0"
+                                Background="#89B4FA"
+                                Foreground="#12121E"
+                                BorderThickness="0"
+                                FontFamily="Segoe UI"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Cursor="Hand"
+                                Click="BrowseButton_Click">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border Background="{TemplateBinding Background}" 
+                                                        CornerRadius="6"
+                                                        Padding="8,4">
+                                                    <ContentPresenter HorizontalAlignment="Center" 
+                                                                      VerticalAlignment="Center"/>
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="#74C7EC"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </Grid>
+                    <TextBlock Text="The file will be copied into Cipher's app folder so it stays with your mods."
+                               Foreground="#6C7086"
+                               FontFamily="Segoe UI"
+                               FontSize="10"
+                               FontStyle="Italic"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,8"/>
+                </StackPanel>
 
                 <!-- Buttons -->
-                <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                <StackPanel Grid.Row="8" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
                     <Button Content="Cancel" 
                             Width="80" Height="32"
                             Background="#32324A"

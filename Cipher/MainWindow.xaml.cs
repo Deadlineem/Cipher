@@ -30,7 +30,7 @@ namespace Cipher
         private bool _isRefreshing = false;
         private bool _updateCheckDone = false;
 
-        public static string Ver => "1.0.32";
+        public static string Ver => "1.0.33";
         public static string BuildVer => $"📦 Build Version: {Ver}";
         public event PropertyChangedEventHandler PropertyChanged;
 
